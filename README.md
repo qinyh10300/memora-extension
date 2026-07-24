@@ -1,106 +1,302 @@
-# Memora Extension
+<div align="center">
 
-Memora 是一个基于 AI 的网页知识捕获插件。它把当前网页转换为可复用的知识卡片，而不仅仅是保存一个 URL。
+## [🇬🇧 English](./README.md) · [🇨🇳 中文](./README_CN.md)
 
-当前 MVP 支持 Chrome 与 Microsoft Edge，使用 Manifest V3、TypeScript、React 和 Vite 构建。
+<img src="public/icons/icon-128.png" width="96" alt="Memora Extension icon">
 
-## MVP 能力
+# ✨ Memora Extension
 
-- 提取网页标题、URL、作者和主要正文
-- 过滤导航、页脚、侧栏、广告和页面脚本等噪声
-- 通过 OpenAI Compatible API 生成摘要、关键洞察、关键词与可选笔记
-- 未配置 API Key 时使用不联网的 Mock Provider
-- 将知识卡片复制为 Markdown
-- 使用 `chrome.storage.local` 保存最近 100 条知识历史
-- 在 Popup 内配置 Base URL、模型和 API Key
+### Remember the Web before the tab disappears.
 
-## 架构
+Turn the page you are reading into a clean, reusable knowledge card—with the
+source, summary, key insights, keywords, notes, and Markdown ready to go.
+
+![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4)
+![React](https://img.shields.io/badge/React-19-61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6)
+![Vite](https://img.shields.io/badge/Vite-7-646CFF)
+
+<p>
+  <a href="#-quick-start"><strong>🚀 Quick Start</strong></a>
+  ·
+  <a href="#-architecture">🏗️ Architecture</a>
+  ·
+  <a href="#-privacy-and-security">🔐 Privacy</a>
+  ·
+  <a href="https://github.com/qinyh10300/Memora">🧠 Memora</a>
+</p>
+
+</div>
+
+> 🧪 **MVP status:** v0.1 works as an unpacked extension in current Chrome and
+> Microsoft Edge. It supports page extraction, Mock or OpenAI-compatible
+> analysis, Markdown copy, and a local library of the latest 100 captures. It
+> has not been published to a browser store yet.
+
+## ✨ Product at a glance
+
+- 🪄 **One-click capture** — convert the active article or page into structured
+  knowledge instead of saving another context-free bookmark.
+- 🧹 **Readable extraction** — remove navigation, footers, sidebars, scripts,
+  ads, cookie banners, and other common page noise.
+- 🤖 **Provider-flexible AI** — use an OpenAI-compatible endpoint, or run the
+  complete workflow locally with the built-in Mock Provider.
+- 📚 **Local knowledge library** — keep the latest 100 cards in
+  `chrome.storage.local`.
+- 📝 **Markdown-ready output** — copy a card with its source, summary, insights,
+  keywords, and notes.
+- 🔒 **User-triggered access** — read the active page only when the user opens
+  the extension and asks it to capture.
+
+## 💫 Why Memora Extension?
+
+Bookmarks remember where something was. Memora Extension helps you remember
+**why it mattered**.
+
+Instead of leaving a useful article inside “tabs I will read later,” the
+extension turns it into a compact knowledge object you can inspect, copy, and
+reuse:
 
 ```text
-Popup (React)
-  ├─ tabs.sendMessage ──> Content Script ──> Page extractor
-  ├─ runtime.sendMessage > Service Worker ──> AI Provider
-  └─ Storage repository ────────────────────> chrome.storage.local
-
-Service Worker
-  ├─ AI Client ──> Mock Provider
-  └─ AI Client ──> OpenAI Compatible API
+Web page
+  → clean readable content
+  → summary + key insights + keywords
+  → local knowledge card
+  → Markdown, notes, or a future knowledge system
 ```
 
-模块职责：
+The project is intentionally small and modular. The extraction layer does not
+call AI. The popup does not contain provider logic. Storage is behind a
+repository boundary. Each part can evolve without turning the extension into a
+single untestable script.
 
-- `popup`：只处理展示、交互状态和扩展上下文调用
-- `content`：只读取和清洗当前页面，不调用 AI、不持久化数据
-- `background`：编排异步 AI 请求，避免 Provider 逻辑进入 UI
-- `api`：提供可替换的 `AiProvider` 接口、响应解析和错误处理
-- `storage`：封装存储键、数据校验、知识历史和 AI 设置
-- `types`：共享领域模型与跨上下文消息协议
+## 🪄 User experience
 
-这种边界可以在后续分别接入向量索引、RAG、知识图谱、云同步或 Agent Tool，而不需要重写现有 UI 与提取层。
+1. Open an HTTP/HTTPS article or content page.
+2. Click the Memora icon.
+3. Review the detected title, source URL, author, and readable content.
+4. Click **Capture Knowledge**.
+5. Inspect the generated summary, insights, keywords, and optional notes.
+6. Save it to the local library or copy the card as Markdown.
 
-## 本地开发
+The popup also lets users switch between capture, history, and AI settings
+without leaving the active page.
 
-环境要求：
+## 🧠 How page extraction works
 
-- Node.js 20.19+ 或 22.12+
+The content script clones the current document before cleaning it. It then:
+
+- removes known navigation, footer, advertising, sharing, cookie, and hidden
+  elements;
+- evaluates common content containers such as `article`, `main`, and
+  `.post-content`;
+- scores candidates using readable length, paragraph/headline density, and link
+  density;
+- converts headings, lists, quotes, paragraphs, and code-like blocks into
+  readable text;
+- deduplicates repeated blocks and normalizes whitespace;
+- extracts authors from metadata, JSON-LD, or visible bylines;
+- limits the final page payload to 50,000 characters.
+
+This is a lightweight heuristic extractor, not a claim of perfect readability
+for every site.
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    USER["👤 User"] --> POPUP["React popup"]
+    POPUP --> CLIENT["Extension client"]
+
+    CLIENT -->|tabs.sendMessage| CONTENT["Content script"]
+    CONTENT --> EXTRACTOR["Page extractor<br/>clean + score + normalize"]
+
+    CLIENT -->|runtime.sendMessage| WORKER["MV3 service worker"]
+    WORKER --> PROVIDER["AI provider factory"]
+    PROVIDER --> MOCK["Local Mock Provider"]
+    PROVIDER --> OPENAI["OpenAI-compatible API"]
+
+    POPUP --> STORAGE["Storage repository"]
+    STORAGE --> LOCAL[("chrome.storage.local")]
+
+    EXTRACTOR --> CLIENT
+    WORKER --> CLIENT
+```
+
+### Execution boundaries
+
+| Layer | Responsibility | Explicit non-responsibility |
+| --- | --- | --- |
+| `popup` | rendering, user interaction, extension-context orchestration | no provider implementation |
+| `content` | read and clean the current page | no AI calls or persistence |
+| `background` | own asynchronous AI requests in the service worker | no UI state |
+| `api` | provider interface, prompt, parsing, timeout, error normalization | no page DOM access |
+| `storage` | settings, schema validation, card history | no extraction or AI |
+| `types` | domain models and cross-context message protocols | no runtime side effects |
+
+## 🔄 End-to-end data flow
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant P as Popup
+    participant C as Content Script
+    participant B as Service Worker
+    participant A as AI Provider
+    participant S as Local Storage
+
+    U->>P: Open extension
+    P->>C: Request current-page extraction
+    C-->>P: Title, URL, author, readable content
+    U->>P: Capture Knowledge
+    P->>B: Generate structured knowledge
+    B->>A: Mock or OpenAI-compatible request
+    A-->>B: Summary, insights, keywords, notes
+    B-->>P: Validated knowledge result
+    U->>P: Save or copy
+    P->>S: Store latest knowledge card
+```
+
+## 🤖 AI provider design
+
+`AiProvider` exposes one small contract:
+
+```ts
+interface AiProvider {
+  generateKnowledge(input: PageContent): Promise<KnowledgeResult>;
+}
+```
+
+Two implementations are included:
+
+- **Mock Provider** — works without an API key or network request. It builds a
+  deterministic preview from page sentences and keyword frequency.
+- **OpenAI Compatible Provider** — calls a Chat Completions-compatible endpoint,
+  requests JSON output, validates the response, falls back when JSON mode is
+  unsupported, and enforces a 45-second timeout.
+
+The prompt asks the provider to preserve the source language, stay concise, and
+avoid inventing facts.
+
+## 🔐 Privacy and security
+
+| Data | Where it goes |
+| --- | --- |
+| Current page content | stays inside the extension unless the user starts AI analysis |
+| Mock Provider input | processed locally without a network request |
+| OpenAI-compatible input | sent to the user-configured provider after capture is requested |
+| Knowledge history | stored locally in `chrome.storage.local` |
+| API settings and key | stored in the current browser profile's `chrome.storage.local` |
+| Source code and Git history | must never contain real API keys |
+
+The MVP stores a user-supplied API key in extension-local storage. This is more
+private than committing it, but it is **not** a server-side secret vault.
+Production distribution should use a trusted backend proxy, short-lived tokens,
+or a deliberate bring-your-own-key model.
+
+Required permissions are intentionally scoped:
+
+- `activeTab` — access the current tab after a user gesture;
+- `scripting` — inject the extractor into an already-open supported page;
+- `storage` — keep settings and recent knowledge cards;
+- HTTP/HTTPS host permissions — extract supported Web pages and reach the
+  user-configured provider.
+
+Protected pages such as `chrome://`, `edge://`, and browser extension stores
+cannot be captured.
+
+## 📦 Project structure
+
+```text
+memora-extension/
+├── public/icons/             # Extension artwork
+├── src/
+│   ├── api/                  # AI provider interface and implementations
+│   ├── background/           # Manifest V3 service worker
+│   ├── components/           # Popup UI components
+│   ├── content/              # DOM extraction and cleanup
+│   ├── popup/                # React entry, orchestration, view state
+│   ├── storage/              # Local settings and knowledge repository
+│   └── types/                # Domain types and message contracts
+├── manifest.json             # Chrome/Edge Manifest V3 definition
+├── popup.html                # Extension popup entry
+├── vite.config.ts            # Multi-entry extension build
+├── tsconfig*.json            # Strict TypeScript configuration
+└── package.json              # Reproducible developer commands
+```
+
+## 🚀 Quick start
+
+### Requirements
+
+- Node.js 20.19+ or 22.12+
 - npm 10+
-- Chrome 或 Microsoft Edge 的较新版本
+- Current Chrome or Microsoft Edge
 
-安装并构建：
+### Install and build
 
 ```bash
-npm install
+npm ci
+npm run typecheck
 npm run build
 ```
 
-其他命令：
+The production extension is generated in `dist/`.
 
-```bash
-npm run typecheck  # TypeScript 严格类型检查
-npm run dev        # 启动 Vite 开发服务器（适合调试 Popup 页面）
-npm run preview    # 预览生产构建
-```
+### Load into Chrome
 
-扩展开发中建议运行 `npm run build` 后加载 `dist/`。修改代码后重新构建，并在扩展管理页点击“重新加载”。
+1. Open `chrome://extensions/`.
+2. Enable **Developer mode**.
+3. Select **Load unpacked**.
+4. Choose this repository's `dist/` directory.
+5. Open an HTTP/HTTPS content page and click the Memora toolbar icon.
 
-## 安装到 Chrome
+After rebuilding, click **Reload** on the extension card. If a target page was
+already open before the extension reload, refresh that page if on-demand script
+injection is blocked.
 
-1. 打开 `chrome://extensions/`。
-2. 开启右上角“开发者模式”。
-3. 点击“加载已解压的扩展程序”。
-4. 选择本项目生成的 `dist/` 目录。
-5. 打开任意 HTTP/HTTPS 文章页，点击工具栏中的 Memora。
+### Load into Microsoft Edge
 
-如果扩展刚刚重新加载，而目标网页已提前打开，Memora 会尝试按需补注入 Content Script；浏览器限制注入时，刷新目标网页即可。
+1. Open `edge://extensions/`.
+2. Enable **Developer mode**.
+3. Select **Load unpacked**.
+4. Choose `dist/`.
 
-## 安装到 Microsoft Edge
+## ⚙️ Configure a provider
 
-1. 打开 `edge://extensions/`。
-2. 开启“开发人员模式”。
-3. 点击“加载解压缩的扩展”。
-4. 选择 `dist/` 目录。
+The default Mock Provider needs no key and sends no network traffic.
 
-## 配置 AI Provider
+To use an external model, open the popup settings and select
+**OpenAI Compatible**, then configure:
 
-默认使用 Mock Provider，不需要 API Key，也不会发送网络请求。Mock 结果用于验证完整产品流程，不等同于真实模型分析。
+- **Base URL** — for example `https://api.openai.com/v1`;
+- **Model** — for example `gpt-4o-mini`, or another compatible model;
+- **API Key** — a key issued by that provider.
 
-点击 Popup 右上角设置按钮，选择 `OpenAI Compatible` 后填写：
-
-- Base URL：例如 `https://api.openai.com/v1`
-- Model：例如 `gpt-4o-mini`，也可以使用兼容服务提供的模型名
-- API Key：Provider 对应的密钥
-
-客户端会请求：
+The extension sends:
 
 ```text
 POST {baseUrl}/chat/completions
 ```
 
-如果 Base URL 已以 `/chat/completions` 结尾，则不会重复拼接。Provider 应支持 Chat Completions 风格的 `messages`、`model` 与 JSON 响应格式。
+If the Base URL already ends in `/chat/completions`, the path is not appended
+again.
 
-> MVP 将 API Key 保存到当前浏览器配置的 `chrome.storage.local`。它不会进入源码或 Git，但并非服务端密钥保险库。正式商业版本建议通过自有后端代理、短期令牌或用户自带密钥方案调用模型。
+## ✅ Developer workflow
 
-## 数据结构
+| Command | Purpose |
+| --- | --- |
+| `npm ci` | install exactly what is recorded in `package-lock.json` |
+| `npm run dev` | run the popup as a Vite page for fast UI iteration |
+| `npm run typecheck` | run strict TypeScript project checks |
+| `npm run build` | typecheck and create the production extension bundle |
+| `npm run preview` | preview the production popup build |
+
+There is no automated test suite or CI workflow yet. Until those are added,
+`npm run typecheck` and `npm run build` are the minimum merge gate, followed by
+manual Chrome and Edge checks for capture, settings, history, and Markdown copy.
+
+## 📚 Knowledge model
 
 ```ts
 interface KnowledgeItem {
@@ -116,60 +312,48 @@ interface KnowledgeItem {
 }
 ```
 
-`notes` 与 `author` 是向后兼容的可选扩展字段。核心字段保持稳定，便于未来迁移到 IndexedDB、云端数据库或向量存储。
+The schema is intentionally small and portable so the storage repository can
+later move to IndexedDB, encrypted sync, a vector database, or an Agent tool
+without rewriting extraction and UI code.
 
-## 项目结构
+## ⚠️ Current limits
 
-```text
-memora-extension/
-├── public/
-│   └── icons/
-├── src/
-│   ├── api/
-│   │   └── aiClient.ts
-│   ├── background/
-│   │   └── serviceWorker.ts
-│   ├── components/
-│   ├── content/
-│   │   └── extractor.ts
-│   ├── popup/
-│   │   ├── Popup.tsx
-│   │   ├── extensionClient.ts
-│   │   ├── popup.css
-│   │   ├── useMemora.ts
-│   │   └── useStorage.ts
-│   ├── storage/
-│   │   └── storage.ts
-│   └── types/
-├── manifest.json
-├── package.json
-├── popup.html
-├── tsconfig.json
-└── vite.config.ts
-```
+- Extraction is heuristic and cannot cover every complex site.
+- Extracted text is capped at 50,000 characters; AI input at 30,000.
+- The local library keeps the latest 100 cards.
+- History search, edit, delete, export, and cloud sync are not implemented yet.
+- Scanned PDFs, paywalls, login walls, and closed Shadow DOM may not expose
+  useful content.
+- Browser-store packaging and automated cross-browser tests are still pending.
 
-## 权限说明
+## 🗺️ Roadmap
 
-- `storage`：保存知识历史和 AI 设置
-- `activeTab`：在用户主动打开插件时访问当前页面
-- `scripting`：扩展更新后为已打开页面补注入提取脚本
-- HTTP/HTTPS host permissions：运行网页提取脚本，并连接用户配置的 OpenAI Compatible API
+- [x] Manifest V3 capture flow for Chrome and Edge
+- [x] Readable-content extraction and author discovery
+- [x] Mock and OpenAI-compatible providers
+- [x] Local knowledge library and Markdown copy
+- [ ] IndexedDB repository and full-text history search
+- [ ] Embeddings and cross-page RAG
+- [ ] Knowledge graph for entities and citations
+- [ ] Encrypted account sync and conflict handling
+- [ ] Agent Tool interface for active retrieval and reuse
+- [ ] Automated tests, CI, and browser-store packaging
 
-Memora 不支持从 `chrome://`、`edge://`、Chrome Web Store 等浏览器保护页面提取内容。
+## 🔗 Related project
 
-## 当前限制
+[Memora](https://github.com/qinyh10300/Memora) is the server-backed,
+permission-aware memory system for personal and team ideas. This extension is a
+standalone capture experiment today; future integration should preserve
+Memora's private-by-default and evidence-backed design.
 
-- 正文提取采用轻量启发式方案，不覆盖所有复杂页面布局
-- 最多提取 50,000 个字符，发送给 AI 的内容最多 30,000 个字符
-- 仅保留最近 100 条本地知识记录
-- 暂不支持历史搜索、编辑、删除、导出与云同步
-- 扫描版 PDF、登录墙和封闭 Shadow DOM 可能无法获取有效正文
+## 🤝 Contributing
 
-## 下一阶段建议
+Issues and technical proposals are welcome. Keep modules narrow, avoid putting
+provider or storage logic into React components, never commit API keys, and run
+the minimum merge gate before opening a pull request.
 
-1. 把知识仓库接口迁移到 IndexedDB，并加入全文搜索。
-2. 增加 Embedding 与向量索引，提供跨网页 RAG 问答。
-3. 为知识实体和引用关系建立 Knowledge Graph。
-4. 将知识库暴露为 Agent Tool，让 Agent 主动检索和复用。
-5. 增加账户、加密云同步、冲突合并与多设备能力。
+## 📄 License
 
+No open-source license has been declared yet. The source is public for
+inspection and collaboration, but reuse rights should not be assumed until a
+license is added.
